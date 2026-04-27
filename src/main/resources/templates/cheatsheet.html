@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>K8s Cheatsheet</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:    #0a0e1a; --bg2:  #0f1628; --card: #111827;
+      --b:     #1e2d50; --b2:   #243560;
+      --blue:  #3b82f6; --blue2:#60a5fa; --blue3:#93c5fd;
+      --cyan:  #06b6d4; --cyan2:#22d3ee;
+      --green: #10b981; --green2:#34d399;
+      --amber: #f59e0b; --amber2:#fbbf24;
+      --red:   #ef4444; --red2: #f87171;
+      --purple:#8b5cf6; --purple2:#a78bfa;
+      --pink:  #ec4899;
+      --t:     #e2e8f0; --t2:   #94a3b8; --t3:  #64748b;
+      --mono:  'JetBrains Mono', 'Courier New', monospace;
+      --sans:  -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    body { font-family: var(--sans); background: var(--bg); color: var(--t); min-height: 100vh; }
+
+    /* ── top banner (reuses app banner style) ── */
+    .k8s-banner {
+      background: #0F172A; color: #94A3B8;
+      padding: 8px 24px; font-size: 12px; font-family: var(--mono);
+      display: flex; gap: 20px; flex-wrap: wrap; align-items: center;
+    }
+    .k8s-banner .lbl { color: #475569; }
+    .k8s-banner .val { color: #38BDF8; }
+    .env-badge { margin-left: auto; padding: 2px 10px; border-radius: 20px;
+                 font-size: 11px; font-weight: 600; text-transform: uppercase;
+                 background: #374151; color: #9CA3AF; }
+
+    /* ── page header ── */
+    .page-header {
+      background: linear-gradient(135deg, #0f1628, #1a2340);
+      border-bottom: 1px solid var(--b2);
+      padding: 32px 32px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 16px;
+    }
+    .page-header h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+    .page-header h1 span { color: var(--cyan2); }
+    .page-header p  { font-size: 14px; color: var(--t2); margin-top: 4px; }
+    .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 16px; border-radius: 8px; border: 1px solid var(--b2);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+      text-decoration: none; transition: all .15s;
+    }
+    .btn-back  { background: #1a2340; color: var(--t2); }
+    .btn-back:hover { background: var(--b2); color: var(--t); }
+    .btn-dl    { background: rgba(16,185,129,.15); color: var(--green2); border-color: rgba(16,185,129,.3); }
+    .btn-dl:hover { background: rgba(16,185,129,.25); }
+    .btn-pdf   { background: rgba(239,68,68,.15); color: var(--red2); border-color: rgba(239,68,68,.3); }
+    .btn-pdf:hover { background: rgba(239,68,68,.25); }
+
+    /* ── nav tabs ── */
+    .tabs {
+      background: var(--bg2); border-bottom: 1px solid var(--b);
+      display: flex; overflow-x: auto; scrollbar-width: none;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      font-size: 13px; font-weight: 500; color: var(--t3);
+      padding: 13px 18px; border: none; background: none; cursor: pointer;
+      border-bottom: 2px solid transparent; white-space: nowrap; transition: all .2s;
+    }
+    .tab:hover { color: var(--t2); }
+    .tab.active { color: var(--blue2); border-bottom-color: var(--blue); }
+
+    /* ── main ── */
+    .main { max-width: 1300px; margin: 0 auto; padding: 28px 28px 80px; }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    /* ── section header ── */
+    .sh { margin-bottom: 24px; padding-bottom: 14px; border-bottom: 1px solid var(--b); }
+    .sh h2 { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+    .sh p  { font-size: 13px; color: var(--t2); margin-top: 5px; line-height: 1.6; }
+
+    /* ── grids ── */
+    .g2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .ga { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+    .full { grid-column: 1 / -1; }
+    @media (max-width: 768px) { .g2,.g3,.ga { grid-template-columns: 1fr; } .main { padding: 16px 16px 60px; } }
+
+    /* ── cards ── */
+    .card {
+      background: var(--card); border: 1px solid var(--b);
+      border-radius: 11px; padding: 18px;
+      transition: border-color .2s, transform .15s;
+    }
+    .card:hover { border-color: var(--b2); transform: translateY(-1px); }
+    .card.al  { border-left: 3px solid var(--blue); }
+    .card.ac  { border-left: 3px solid var(--cyan); }
+    .card.ag  { border-left: 3px solid var(--green); }
+    .card.aa  { border-left: 3px solid var(--amber); }
+    .card.ar  { border-left: 3px solid var(--red); }
+    .card.ap  { border-left: 3px solid var(--purple); }
+    .card.apk { border-left: 3px solid var(--pink); }
+
+    .ch { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .ct { font-size: 13.5px; font-weight: 600; color: var(--t); line-height: 1.4; }
+    .badge {
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+      padding: 2px 7px; border-radius: 4px; white-space: nowrap;
+      flex-shrink: 0; text-transform: uppercase; letter-spacing: .4px;
+    }
+    .bl  { background: rgba(59,130,246,.15);  color: var(--blue2); }
+    .bc  { background: rgba(6,182,212,.15);   color: var(--cyan2); }
+    .bg  { background: rgba(16,185,129,.15);  color: var(--green2); }
+    .ba  { background: rgba(245,158,11,.15);  color: var(--amber2); }
+    .br  { background: rgba(239,68,68,.15);   color: var(--red2); }
+    .bp  { background: rgba(139,92,246,.15);  color: var(--purple2); }
+
+    /* ── code ── */
+    .code {
+      background: #080c18; border: 1px solid var(--b);
+      border-radius: 7px; padding: 11px 13px;
+      font-family: var(--mono); font-size: 12px; line-height: 1.9;
+      margin: 9px 0; overflow-x: auto; position: relative;
+    }
+    .cp { color: #10b981; } .ck { color: #60a5fa; }
+    .cc { color: #e2e8f0; } .cf { color: #a78bfa; }
+    .cv { color: #fbbf24; } .cm { color: #3d5478; font-style: italic; }
+    .cs { color: #f97316; }
+    .cpb {
+      position: absolute; top: 6px; right: 6px;
+      background: var(--b2); border: 1px solid var(--b);
+      color: var(--t3); font-family: var(--mono); font-size: 10px;
+      padding: 2px 7px; border-radius: 4px; cursor: pointer;
+      transition: all .2s; opacity: 0;
+    }
+    .code:hover .cpb { opacity: 1; }
+    .cpb:hover { background: var(--blue); color: white; border-color: var(--blue); }
+
+    /* ── explanation ── */
+    .ex { font-size: 12.5px; color: var(--t2); line-height: 1.75; margin-top: 7px; }
+    .ex strong { color: var(--t); font-weight: 600; }
+    .ex code { font-family: var(--mono); font-size: 11px; background: rgba(59,130,246,.12);
+               color: var(--blue3); padding: 1px 4px; border-radius: 3px; }
+    .analogy { background: linear-gradient(135deg,rgba(59,130,246,.07),rgba(6,182,212,.07));
+               border: 1px solid rgba(59,130,246,.18); border-radius: 7px;
+               padding: 9px 12px; font-size: 12px; color: var(--t2);
+               margin-top: 8px; display: flex; gap: 7px; }
+    .ai { flex-shrink: 0; font-size: 13px; margin-top: 1px; }
+
+    /* ── sub-header ── */
+    .sub {
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      color: var(--cyan); text-transform: uppercase; letter-spacing: 2px;
+      margin: 26px 0 14px; display: flex; align-items: center; gap: 10px;
+    }
+    .sub::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg,var(--b),transparent); }
+
+    /* ── concept card ── */
+    .cc-card {
+      background: var(--card); border: 1px solid var(--b);
+      border-radius: 14px; padding: 24px; position: relative; overflow: hidden;
+    }
+    .cc-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .cc-blue::before  { background: linear-gradient(90deg,var(--blue),var(--cyan)); }
+    .cc-green::before { background: linear-gradient(90deg,var(--green),#06b6d4); }
+    .cc-purple::before{ background: linear-gradient(90deg,var(--purple),var(--pink)); }
+    .cc-amber::before { background: linear-gradient(90deg,var(--amber),var(--red)); }
+    .cc-icon  { font-size: 28px; margin-bottom: 12px; display: block; }
+    .cc-sub   { font-family: var(--mono); font-size: 10px; color: var(--t3);
+                text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+    .cc-title { font-size: 18px; font-weight: 700; letter-spacing: -.3px; margin-bottom: 10px; }
+    .cc-body  { font-size: 13px; color: var(--t2); line-height: 1.75; }
+    .cc-body strong { color: var(--t); }
+    .cc-body code   { font-family: var(--mono); font-size: 11px; background: rgba(255,255,255,.07);
+                      padding: 1px 4px; border-radius: 3px; color: var(--amber2); }
+
+    /* ── table ── */
+    .tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+    .tbl th { text-align: left; padding: 8px 10px; color: var(--t3); font-size: 11px;
+              font-weight: 600; text-transform: uppercase; letter-spacing: 1px;
+              border-bottom: 1px solid var(--b); font-family: var(--mono); }
+    .tbl td { padding: 9px 10px; border-bottom: 1px solid rgba(30,45,80,.5); vertical-align: top; }
+    .tbl tr:last-child td { border-bottom: none; }
+    .tbl .tk { font-family: var(--mono); font-size: 11.5px; color: var(--purple2); white-space: nowrap; }
+    .tbl .td { color: var(--t2); line-height: 1.5; }
+
+    /* ── divider ── */
+    .div { height: 1px; background: var(--b); margin: 24px 0; }
+  </style>
+</head>
+<body>
+
+  <!-- Banner — same as the rest of the app -->
+  <div class="k8s-banner">
+    <div><span class="lbl">pod: </span><span class="val" th:text="${podName}">local</span></div>
+    <div><span class="lbl">namespace: </span><span class="val" th:text="${podNamespace}">default</span></div>
+    <div><span class="lbl">node: </span><span class="val" th:text="${nodeName}">local</span></div>
+    <span class="env-badge" th:text="${appEnvironment}">local</span>
+  </div>
+
+  <!-- Page header -->
+  <div class="page-header">
+    <div>
+      <h1>☸ Kubernetes <span>Cheatsheet</span></h1>
+      <p>Every command, concept and manifest — with plain-English explanations. Part of the <span th:text="${appName}">Student Portal</span> K8s teaching kit.</p>
+    </div>
+    <div class="header-actions">
+      <a th:href="@{/}" class="btn btn-back">← Dashboard</a>
+      <a th:href="@{/cheatsheet/download/md}" class="btn btn-dl">⬇ Download .md</a>
+      <a th:href="@{/cheatsheet/download/pdf}" class="btn btn-pdf">⬇ Download PDF</a>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="show('concepts',this)">Core Concepts</button>
+    <button class="tab" onclick="show('context',this)">Context & Cluster</button>
+    <button class="tab" onclick="show('ns',this)">Namespaces</button>
+    <button class="tab" onclick="show('workloads',this)">Workloads</button>
+    <button class="tab" onclick="show('net',this)">Networking</button>
+    <button class="tab" onclick="show('cfg',this)">Config & Secrets</button>
+    <button class="tab" onclick="show('scale',this)">Scaling & Updates</button>
+    <button class="tab" onclick="show('debug',this)">Debug & Inspect</button>
+    <button class="tab" onclick="show('yaml',this)">YAML Templates</button>
+  </div>
+
+  <div class="main">
+
+    <!-- ── CORE CONCEPTS ── -->
+    <div class="section active" id="s-concepts">
+      <div class="sh"><h2>Core Concepts</h2><p>Understand the mental models before running a single command. These are the ideas that make everything else click.</p></div>
+      <div class="g2">
+        <div class="cc-card cc-blue">
+          <span class="cc-icon">🧠</span>
+          <div class="cc-sub">Architecture</div>
+          <div class="cc-title">Control Plane</div>
+          <div class="cc-body">The <strong>brain</strong> of the cluster. Runs on dedicated master nodes and makes all decisions.<br><br>
+            <strong>kube-apiserver</strong> — front door for everything. Every <code>kubectl</code> command goes here first.<br>
+            <strong>etcd</strong> — the database. Stores ALL cluster state. If this dies, the cluster has amnesia.<br>
+            <strong>kube-scheduler</strong> — picks which node runs each pod, based on resources and constraints.<br>
+            <strong>controller-manager</strong> — constantly checks actual vs desired state and fixes any gap.</div>
+          <div class="analogy"><span class="ai">🏥</span> Like hospital administration — makes decisions, tracks patients, assigns staff. Never treats patients directly.</div>
+        </div>
+        <div class="cc-card cc-green">
+          <span class="cc-icon">💪</span>
+          <div class="cc-sub">Architecture</div>
+          <div class="cc-title">Worker Nodes</div>
+          <div class="cc-body">The <strong>muscles</strong> — where your containers actually run. Each node has:<br><br>
+            <strong>kubelet</strong> — node agent. Watches for pod assignments and starts/stops containers.<br>
+            <strong>kube-proxy</strong> — maintains network rules so Services route to the right pods.<br>
+            <strong>Container Runtime</strong> — pulls images and runs containers (usually <code>containerd</code>).</div>
+          <div class="analogy"><span class="ai">🏭</span> Factory floor — kubelet is the foreman, kube-proxy is the intercom, the runtime is the machinery.</div>
+        </div>
+        <div class="cc-card cc-purple">
+          <span class="cc-icon">📦</span>
+          <div class="cc-sub">Smallest unit</div>
+          <div class="cc-title">Pod</div>
+          <div class="cc-body">Wraps one or more containers sharing the same IP, localhost, and storage volumes.<br><br>
+            Pods are <strong>ephemeral</strong> — they die and get new IPs on restart. Never hardcode a pod IP.<br>
+            Multi-container pods use the <strong>sidecar pattern</strong> — main app + log agent sharing the same network.</div>
+          <div class="analogy"><span class="ai">🏠</span> An apartment. Roommates (containers) share the same address (IP). If the building burns, everyone moves.</div>
+        </div>
+        <div class="cc-card cc-amber">
+          <span class="cc-icon">📋</span>
+          <div class="cc-sub">Philosophy</div>
+          <div class="cc-title">Declarative Model</div>
+          <div class="cc-body">You tell Kubernetes <strong>what you want</strong>, not how to do it.<br><br>
+            <strong>Imperative:</strong> "Go to node 2, start container, open port 80..."<br>
+            <strong>Declarative:</strong> <code>replicas: 3</code> — K8s figures out how and keeps it true forever.<br><br>
+            The control loop runs continuously comparing actual vs desired state.</div>
+          <div class="analogy"><span class="ai">🌡️</span> A thermostat. You set 72°F. It doesn't care how — it just keeps acting until reality matches.</div>
+        </div>
+      </div>
+      <div class="sub">Object hierarchy</div>
+      <div class="g3">
+        <div class="card al"><div class="ch"><div class="ct">Deployment → ReplicaSet → Pod</div><span class="badge bl">hierarchy</span></div>
+          <div class="ex"><strong>Deployment</strong> manages <strong>ReplicaSets</strong> which manage <strong>Pods</strong>. You interact with the Deployment — it creates the rest automatically. During a rolling update, K8s creates a new ReplicaSet (v2), scales it up while scaling down the old (v1). Old RS is kept for rollback.</div></div>
+        <div class="card ag"><div class="ch"><div class="ct">Labels &amp; Selectors</div><span class="badge bg">linking</span></div>
+          <div class="ex"><strong>Labels</strong> are key:value tags: <code>app: my-app</code>. <strong>Selectors</strong> find objects by their labels. This is how a Service finds Pods, how a Deployment owns Pods. If selector doesn't match pod labels → nothing works. Most common beginner mistake.</div></div>
+        <div class="card ac"><div class="ch"><div class="ct">Namespaces</div><span class="badge bc">isolation</span></div>
+          <div class="ex">Virtual clusters inside a physical cluster. Isolate resources by team, environment, or project. DNS across namespaces: <code>service.namespace.svc.cluster.local</code></div></div>
+      </div>
+    </div>
+
+    <!-- ── CONTEXT & CLUSTER ── -->
+    <div class="section" id="s-context">
+      <div class="sh"><h2>Context &amp; Cluster</h2><p>Know WHICH cluster your commands go to before anything else. Getting this wrong on production is catastrophic.</p></div>
+      <div class="analogy" style="margin-bottom:18px;border-radius:9px;padding:12px 16px;"><span class="ai">📱</span><span>A <strong>context</strong> is like a SIM card. Switching context = switching which network (cluster) all calls go through. One wrong SIM and you're running commands on production.</span></div>
+      <div class="ga">
+        <div class="card al"><div class="ch"><div class="ct">List all contexts</div><span class="badge bl">read</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">config get-contexts</span>
+<span class="cm"># * marks your current active context</span></div>
+          <div class="ex">Shows every cluster you have credentials for. The <code>*</code> is where ALL your commands currently go.</div></div>
+        <div class="card al"><div class="ch"><div class="ct">Switch cluster</div><span class="badge bl">switch</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">config use-context</span> <span class="cv">minikube</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">config current-context</span></div>
+          <div class="ex"><strong>Most important context command.</strong> Run this before any work session.</div></div>
+        <div class="card ac"><div class="ch"><div class="ct">Set default namespace</div><span class="badge bc">configure</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">config set-context --current</span> <span class="cf">--namespace=</span><span class="cv">production</span></div>
+          <div class="ex">Saves typing <code>-n production</code> on every command all session long.</div></div>
+        <div class="card ac"><div class="ch"><div class="ct">Cluster health</div><span class="badge bc">info</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">cluster-info</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get nodes</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get nodes</span> <span class="cf">-o wide</span></div>
+          <div class="ex">First thing to run when something feels wrong. A node in <code>NotReady</code> = pods can't be scheduled there.</div></div>
+        <div class="card ap full"><div class="ch"><div class="ct">Advanced kubeconfig management</div><span class="badge bp">advanced</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">config view --minify</span>                          <span class="cm"># current context details</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">config rename-context</span> <span class="cv">old-name new-name</span>
+<span class="cp">$</span> <span class="cc">aws eks update-kubeconfig --name my-cluster --region us-east-1</span>
+<span class="cp">$</span> <span class="cc">gcloud container clusters get-credentials my-cluster --zone us-central1-a</span></div>
+          <div class="ex">Cloud CLIs add contexts automatically. Install <strong>kubectx</strong> for faster switching: <code>kubectx prod</code> → switch cluster, <code>kubens production</code> → switch namespace.</div></div>
+      </div>
+    </div>
+
+    <!-- ── NAMESPACES ── -->
+    <div class="section" id="s-ns">
+      <div class="sh"><h2>Namespaces</h2><p>Virtual clusters inside a cluster. Use for environment isolation, team separation, and resource quotas.</p></div>
+      <div class="ga">
+        <div class="card ag"><div class="ch"><div class="ct">Create &amp; list</div><span class="badge bg">manage</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get namespaces</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">create namespace</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">delete namespace</span> <span class="cv">staging</span>   <span class="cm"># deletes EVERYTHING in it!</span></div></div>
+        <div class="card ag"><div class="ch"><div class="ct">Work within a namespace</div><span class="badge bg">use</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-A</span>             <span class="cm"># ALL namespaces</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get all</span> <span class="cf">-n</span> <span class="cv">production</span></div></div>
+        <div class="card al full"><div class="ch"><div class="ct">Default namespaces (pre-installed)</div><span class="badge bl">built-in</span></div>
+          <table class="tbl">
+            <tr><th>Namespace</th><th>Purpose</th></tr>
+            <tr><td class="tk">default</td><td class="td">Where resources go without a specified namespace. Fine for dev, bad for production.</td></tr>
+            <tr><td class="tk">kube-system</td><td class="td">K8s system components — CoreDNS, kube-proxy, scheduler. Don't deploy apps here.</td></tr>
+            <tr><td class="tk">kube-public</td><td class="td">Readable by all users. Contains cluster info. Rarely used directly.</td></tr>
+            <tr><td class="tk">kube-node-lease</td><td class="td">Node heartbeat objects used by the controller manager to detect node failures.</td></tr>
+          </table></div>
+      </div>
+    </div>
+
+    <!-- ── WORKLOADS ── -->
+    <div class="section" id="s-workloads">
+      <div class="sh"><h2>Workloads</h2><p>How to run your applications. Deployments for stateless apps, StatefulSets for databases, DaemonSets for per-node agents.</p></div>
+      <div class="sub">Pod commands</div>
+      <div class="g2">
+        <div class="card al"><div class="ch"><div class="ct">Run a pod (quick, one-off)</div><span class="badge bl">create</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">run my-pod</span> <span class="cf">--image=</span><span class="cs">nginx:1.21</span>
+<span class="cm"># Shell in a temp pod (auto-deletes on exit):</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">run tmp</span> <span class="cf">--image=</span><span class="cs">busybox</span> <span class="cf">-it --rm --restart=Never -- sh</span></div>
+          <div class="ex">Use <code>run</code> for quick debug pods only. For real apps always use a Deployment.</div></div>
+        <div class="card al"><div class="ch"><div class="ct">List &amp; get pods</div><span class="badge bl">read</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-o wide</span>    <span class="cm"># show node &amp; IP</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-w</span>          <span class="cm"># watch live</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-l</span> <span class="cv">app=my-app</span></div></div>
+      </div>
+      <div class="sub">Deployment commands</div>
+      <div class="g2">
+        <div class="card ag"><div class="ch"><div class="ct">Create &amp; manage Deployments</div><span class="badge bg">deploy</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">apply</span> <span class="cf">-f</span> <span class="cv">deployment.yml</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get deployments</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">describe deployment</span> <span class="cv">my-app</span>
+<span class="cm"># Generate YAML template:</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">create deployment my-app</span> <span class="cf">--image=</span><span class="cs">nginx</span> <span class="cf">--dry-run=client -o yaml</span></div></div>
+        <div class="card ag"><div class="ch"><div class="ct">Pod status meanings</div><span class="badge bg">diagnose</span></div>
+          <table class="tbl">
+            <tr><th>Status</th><th>Meaning &amp; fix</th></tr>
+            <tr><td class="tk" style="color:#fbbf24">Pending</td><td class="td">No node has capacity. Run <code>describe pod</code>.</td></tr>
+            <tr><td class="tk" style="color:#f87171">CrashLoopBackOff</td><td class="td">Keeps crashing. Run <code>logs --previous</code>.</td></tr>
+            <tr><td class="tk" style="color:#f87171">ImagePullBackOff</td><td class="td">Can't pull image. Check name, credentials.</td></tr>
+            <tr><td class="tk" style="color:#f87171">OOMKilled</td><td class="td">Exceeded memory limit. Increase limits.</td></tr>
+            <tr><td class="tk" style="color:#34d399">Running 1/1</td><td class="td">All containers running and ready. ✓</td></tr>
+          </table></div>
+        <div class="card aa full"><div class="ch"><div class="ct">Workload types compared</div><span class="badge ba">reference</span></div>
+          <table class="tbl">
+            <tr><th>Kind</th><th>When to use</th><th>Key behaviour</th></tr>
+            <tr><td class="tk">Deployment</td><td class="td">Stateless apps (APIs, web servers)</td><td class="td">Pods are interchangeable. Random names. Best for 99% of apps.</td></tr>
+            <tr><td class="tk">StatefulSet</td><td class="td">Databases, Kafka, Elasticsearch</td><td class="td">Stable names (pod-0, pod-1). Each gets its own PVC. Created in order.</td></tr>
+            <tr><td class="tk">DaemonSet</td><td class="td">Log collectors, monitoring agents</td><td class="td">Exactly ONE pod per node. Auto-runs on new nodes.</td></tr>
+            <tr><td class="tk">Job</td><td class="td">One-off tasks (DB migration)</td><td class="td">Runs to completion. Retries on failure.</td></tr>
+            <tr><td class="tk">CronJob</td><td class="td">Scheduled tasks (nightly backup)</td><td class="td">Creates Jobs on a cron schedule: <code>"0 2 * * *"</code></td></tr>
+          </table></div>
+      </div>
+    </div>
+
+    <!-- ── NETWORKING ── -->
+    <div class="section" id="s-net">
+      <div class="sh"><h2>Networking — Services &amp; Ingress</h2><p>Pods get new IPs on every restart. Services give them a stable address. Ingress routes external HTTP traffic.</p></div>
+      <div class="ga">
+        <div class="card ac"><div class="ch"><div class="ct">Service types</div><span class="badge bc">concepts</span></div>
+          <table class="tbl">
+            <tr><th>Type</th><th>Accessible from</th><th>Use case</th></tr>
+            <tr><td class="tk">ClusterIP</td><td class="td">Inside cluster only</td><td class="td">Default. Pod-to-pod communication.</td></tr>
+            <tr><td class="tk">NodePort</td><td class="td">Node IP:port (30000–32767)</td><td class="td">Dev/testing. minikube.</td></tr>
+            <tr><td class="tk">LoadBalancer</td><td class="td">Internet via cloud LB</td><td class="td">Production. Provisions AWS ELB / GCP LB.</td></tr>
+            <tr><td class="tk">ExternalName</td><td class="td">External DNS</td><td class="td">Maps K8s name to external DNS (RDS etc).</td></tr>
+          </table></div>
+        <div class="card ac"><div class="ch"><div class="ct">Service commands</div><span class="badge bc">manage</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get svc</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">describe svc</span> <span class="cv">my-service</span>  <span class="cm"># Endpoints: shows pod IPs</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">apply</span> <span class="cf">-f</span> <span class="cv">service.yml</span></div></div>
+        <div class="card ap"><div class="ch"><div class="ct">Port-forward (local dev)</div><span class="badge bp">dev tool</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">port-forward</span> <span class="cv">svc/my-service</span> <span class="cf">8080:80</span>
+<span class="cm"># Open http://localhost:8080 — keep terminal open!</span></div>
+          <div class="ex">Opens a tunnel from your laptop to a pod. Not for production. Ctrl+C closes it.</div></div>
+        <div class="card al"><div class="ch"><div class="ct">Cluster DNS</div><span class="badge bl">dns</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cm"># Same namespace (shorthand):</span>
+<span class="cc">curl http://backend-service</span>
+<span class="cm"># Cross-namespace (full format):</span>
+<span class="cc">curl http://backend-service.production.svc.cluster.local</span></div>
+          <div class="ex">CoreDNS auto-creates DNS records for every Service. Pods find each other by name — never by IP.</div></div>
+      </div>
+    </div>
+
+    <!-- ── CONFIG & SECRETS ── -->
+    <div class="section" id="s-cfg">
+      <div class="sh"><h2>ConfigMaps &amp; Secrets</h2><p>Never hardcode config in your Docker image. Same image, different config per environment.</p></div>
+      <div class="ga">
+        <div class="card aa"><div class="ch"><div class="ct">ConfigMap — non-sensitive config</div><span class="badge ba">config</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get configmap</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">describe cm</span> <span class="cv">app-config</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">create configmap</span> <span class="cv">app-config</span> <span class="cf">--from-literal=</span><span class="cs">LOG_LEVEL=info</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">edit configmap</span> <span class="cv">app-config</span> <span class="cf">-n</span> <span class="cv">production</span></div>
+          <div class="ex">Put here: log levels, feature flags, URLs, app names. <strong>Never</strong> put passwords here.</div>
+          <div class="analogy"><span class="ai">📋</span> A public whiteboard — anyone with cluster access can read it.</div></div>
+        <div class="card ar"><div class="ch"><div class="ct">Secrets — sensitive config</div><span class="badge br">secrets</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get secrets</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">describe secret</span> <span class="cv">db-secret</span>   <span class="cm"># shows keys, NOT values</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">create secret generic</span> <span class="cv">db-secret</span> <span class="cf">--from-literal=</span><span class="cs">DB_PASSWORD=x</span>
+<span class="cm"># Decode a value:</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get secret db-secret</span> <span class="cf">-o jsonpath=</span><span class="cs">'{.data.DB_PASSWORD}'</span> | <span class="cc">base64 --decode</span></div>
+          <div class="ex">Values are base64-encoded (not encrypted). Use RBAC to restrict access. For production: Sealed Secrets or Vault.</div>
+          <div class="analogy"><span class="ai">🔐</span> A locked safe — only people with the right RBAC role can open it.</div></div>
+        <div class="card ag full"><div class="ch"><div class="ct">How env vars are injected into pods</div><span class="badge bg">injection</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cm"># Load ALL keys from ConfigMap + Secret at once:</span>
+<span class="cc">envFrom:</span>
+<span class="cc">- configMapRef:</span>
+<span class="cc">    name: app-config</span>
+<span class="cc">- secretRef:</span>
+<span class="cc">    name: db-secret</span>
+<span class="cm"># Inject pod metadata (Downward API):</span>
+<span class="cc">env:</span>
+<span class="cc">- name: POD_NAME</span>
+<span class="cc">  valueFrom:</span>
+<span class="cc">    fieldRef:</span>
+<span class="cc">      fieldPath: metadata.name</span>  <span class="cm"># K8s injects pod's own name at runtime</span></div>
+          <div class="ex">Spring Boot converts <code>APP_NAME</code> env var → <code>app.name</code> property automatically (Relaxed Binding). Downward API injects pod/node metadata — great for showing which pod served a request.</div></div>
+      </div>
+    </div>
+
+    <!-- ── SCALING & UPDATES ── -->
+    <div class="section" id="s-scale">
+      <div class="sh"><h2>Scaling &amp; Rolling Updates</h2><p>Scale horizontally, update with zero downtime, and roll back instantly.</p></div>
+      <div class="ga">
+        <div class="card ag"><div class="ch"><div class="ct">Manual scaling</div><span class="badge bg">scale</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">scale deployment</span> <span class="cv">my-app</span> <span class="cf">--replicas=5</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-w</span>   <span class="cm"># watch pods spin up</span></div>
+          <div class="analogy"><span class="ai">🍕</span> Friday night — call in more staff. Monday — send some home. Shop never closes.</div></div>
+        <div class="card ag"><div class="ch"><div class="ct">HPA — autoscaling</div><span class="badge bg">auto</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">autoscale deployment</span> <span class="cv">my-app</span> <span class="cf">--min=2 --max=20 --cpu-percent=70</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get hpa</span></div>
+          <div class="ex">Scales up when average CPU exceeds 70%. Requires <strong>metrics-server</strong> to be installed.</div></div>
+        <div class="card al"><div class="ch"><div class="ct">Rolling update</div><span class="badge bl">update</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">set image deployment/</span><span class="cv">my-app container=</span><span class="cs">my-app:v2</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">rollout status deployment/</span><span class="cv">my-app</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-w</span></div>
+          <div class="ex">New pods start before old ones stop. Users always have pods serving them.</div></div>
+        <div class="card ar"><div class="ch"><div class="ct">Rollback</div><span class="badge br">rollback</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">rollout undo deployment/</span><span class="cv">my-app</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">rollout history deployment/</span><span class="cv">my-app</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">rollout undo deployment/</span><span class="cv">my-app</span> <span class="cf">--to-revision=2</span>
+<span class="cm"># Restart all pods (picks up ConfigMap changes):</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">rollout restart deployment/</span><span class="cv">my-app</span></div></div>
+      </div>
+    </div>
+
+    <!-- ── DEBUG ── -->
+    <div class="section" id="s-debug">
+      <div class="sh"><h2>Debug &amp; Inspect</h2><p>Something broke. Here's your toolkit — in order of what to reach for first.</p></div>
+      <div class="ga">
+        <div class="card aa"><div class="ch"><div class="ct">Step 1 — Get the overview</div><span class="badge ba">first</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pods</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get events</span> <span class="cf">-n</span> <span class="cv">production</span> <span class="cf">--sort-by=.metadata.creationTimestamp</span></div>
+          <div class="ex">Events show image pull failures, resource issues, probe failures — all with timestamps. Always check events first.</div></div>
+        <div class="card aa"><div class="ch"><div class="ct">Step 2 — Describe the pod</div><span class="badge ba">deep dive</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">describe pod</span> <span class="cv">my-pod</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cm"># Scroll to Events: at the bottom — tells you WHY it failed</span></div></div>
+        <div class="card al"><div class="ch"><div class="ct">Step 3 — Read the logs</div><span class="badge bl">logs</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">logs</span> <span class="cv">my-pod</span> <span class="cf">-f</span>          <span class="cm"># stream live</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">logs</span> <span class="cv">my-pod</span> <span class="cf">--previous</span>   <span class="cm"># CRASHED container logs!</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">logs</span> <span class="cf">-l</span> <span class="cv">app=my-app</span> <span class="cf">--prefix</span>  <span class="cm"># all pods by label</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">logs</span> <span class="cv">my-pod</span> <span class="cf">--since=5m</span></div>
+          <div class="ex"><strong><code>--previous</code> is the most important flag</strong> — shows logs from the container that already crashed.</div></div>
+        <div class="card ag"><div class="ch"><div class="ct">Step 4 — Get inside</div><span class="badge bg">exec</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">exec</span> <span class="cf">-it</span> <span class="cv">my-pod</span> <span class="cf">--</span> <span class="cc">/bin/sh</span>
+<span class="cm"># Run a single command:</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">exec</span> <span class="cv">my-pod</span> <span class="cf">--</span> <span class="cc">env</span>   <span class="cm"># list env vars</span></div>
+          <div class="ex">Once inside: check env vars, test network, inspect files, curl other services.</div></div>
+        <div class="card ap"><div class="ch"><div class="ct">Resource usage</div><span class="badge bp">metrics</span></div>
+          <div class="code"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">top pods</span> <span class="cf">-n</span> <span class="cv">production</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">top nodes</span>
+<span class="cp">$</span> <span class="ck">kubectl</span> <span class="cc">get pod my-pod</span> <span class="cf">-o jsonpath=</span><span class="cs">'{.status.podIP}'</span></div></div>
+      </div>
+    </div>
+
+    <!-- ── YAML TEMPLATES ── -->
+    <div class="section" id="s-yaml">
+      <div class="sh"><h2>YAML Templates</h2><p>Ready-to-copy templates for the most common Kubernetes objects. Every field explained inline.</p></div>
+      <div class="sub">Deployment</div>
+      <div class="card al full">
+        <div class="code" style="font-size:11.5px;"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cc">apiVersion: apps/v1</span>        <span class="cm"># Deployments live in apps/v1</span>
+<span class="cc">kind: Deployment</span>
+<span class="cc">metadata:</span>
+<span class="cc">  name: my-app</span>
+<span class="cc">  namespace: production</span>      <span class="cm"># always set explicitly</span>
+<span class="cc">spec:</span>
+<span class="cc">  replicas: 3</span>                <span class="cm"># how many pod copies to keep alive</span>
+<span class="cc">  selector:</span>
+<span class="cc">    matchLabels:</span>
+<span class="cc">      app: my-app</span>             <span class="cm"># MUST match template.metadata.labels</span>
+<span class="cc">  strategy:</span>
+<span class="cc">    type: RollingUpdate</span>
+<span class="cc">    rollingUpdate:</span>
+<span class="cc">      maxSurge: 1</span>             <span class="cm"># allow 1 extra pod during update</span>
+<span class="cc">      maxUnavailable: 0</span>       <span class="cm"># never go below desired replicas</span>
+<span class="cc">  template:</span>
+<span class="cc">    metadata:</span>
+<span class="cc">      labels:</span>
+<span class="cc">        app: my-app</span>           <span class="cm"># ← must match selector above!</span>
+<span class="cc">    spec:</span>
+<span class="cc">      containers:</span>
+<span class="cc">      - name: my-app</span>
+<span class="cc">        image: my-app:v1</span>
+<span class="cc">        imagePullPolicy: Never</span>  <span class="cm"># minikube only</span>
+<span class="cc">        ports:</span>
+<span class="cc">        - containerPort: 8080</span>  <span class="cm"># informational only</span>
+<span class="cc">        envFrom:</span>
+<span class="cc">        - configMapRef:</span>
+<span class="cc">            name: app-config</span>
+<span class="cc">        - secretRef:</span>
+<span class="cc">            name: app-secret</span>
+<span class="cc">        resources:</span>             <span class="cm"># ALWAYS set both</span>
+<span class="cc">          requests:</span>
+<span class="cc">            memory: "128Mi"</span>
+<span class="cc">            cpu: "250m"</span>        <span class="cm"># 250 millicores = 0.25 CPU</span>
+<span class="cc">          limits:</span>
+<span class="cc">            memory: "512Mi"</span>
+<span class="cc">            cpu: "500m"</span>
+<span class="cc">        livenessProbe:</span>         <span class="cm"># fail = restart container</span>
+<span class="cc">          httpGet:</span>
+<span class="cc">            path: /healthz</span>
+<span class="cc">            port: 8080</span>
+<span class="cc">          initialDelaySeconds: 30</span>
+<span class="cc">          periodSeconds: 15</span>
+<span class="cc">        readinessProbe:</span>        <span class="cm"># fail = remove from load balancer</span>
+<span class="cc">          httpGet:</span>
+<span class="cc">            path: /ready</span>
+<span class="cc">            port: 8080</span>
+<span class="cc">          initialDelaySeconds: 15</span>
+<span class="cc">          periodSeconds: 10</span></div></div>
+
+      <div class="sub">Service · ConfigMap · Secret</div>
+      <div class="g3">
+        <div class="card ac"><div class="ct" style="margin-bottom:10px">Service (NodePort)</div>
+          <div class="code" style="font-size:11px;"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cc">apiVersion: v1</span>
+<span class="cc">kind: Service</span>
+<span class="cc">metadata:</span>
+<span class="cc">  name: my-service</span>
+<span class="cc">  namespace: production</span>
+<span class="cc">spec:</span>
+<span class="cc">  selector:</span>
+<span class="cc">    app: my-app</span>       <span class="cm"># finds pods by label</span>
+<span class="cc">  type: NodePort</span>
+<span class="cc">  ports:</span>
+<span class="cc">  - port: 80</span>         <span class="cm"># Service port</span>
+<span class="cc">    targetPort: 8080</span>  <span class="cm"># container port</span>
+<span class="cc">    nodePort: 30080</span>   <span class="cm"># external port</span></div></div>
+        <div class="card aa"><div class="ct" style="margin-bottom:10px">ConfigMap</div>
+          <div class="code" style="font-size:11px;"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cc">apiVersion: v1</span>
+<span class="cc">kind: ConfigMap</span>
+<span class="cc">metadata:</span>
+<span class="cc">  name: app-config</span>
+<span class="cc">  namespace: production</span>
+<span class="cc">data:</span>
+<span class="cc">  LOG_LEVEL: "info"</span>
+<span class="cc">  APP_NAME: "My App"</span>
+<span class="cc">  DB_HOST: "db-service"</span></div></div>
+        <div class="card ar"><div class="ct" style="margin-bottom:10px">Secret</div>
+          <div class="code" style="font-size:11px;"><button class="cpb" onclick="cp(this)">copy</button>
+<span class="cc">apiVersion: v1</span>
+<span class="cc">kind: Secret</span>
+<span class="cc">metadata:</span>
+<span class="cc">  name: app-secret</span>
+<span class="cc">  namespace: production</span>
+<span class="cc">type: Opaque</span>
+<span class="cc">stringData:</span>           <span class="cm"># K8s encodes it</span>
+<span class="cc">  DB_PASSWORD: "s3cr3t"</span>
+<span class="cc">  API_KEY: "abc-123"</span></div></div>
+      </div>
+
+    </div><!-- /yaml section -->
+
+  </div><!-- /main -->
+
+  <script>
+    function show(id, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById('s-' + id).classList.add('active');
+      btn.classList.add('active');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function cp(btn) {
+      const block = btn.parentElement;
+      const text = Array.from(block.querySelectorAll('div, span'))
+        .filter(el => !el.classList.contains('cpb') && el.children.length === 0)
+        .map(el => el.innerText).join('').replace(/#.*/g, '').trim();
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = 'copied!';
+        btn.style.cssText = 'opacity:1;background:#10b981;color:white;border-color:#10b981';
+        setTimeout(() => { btn.textContent = 'copy'; btn.style.cssText = ''; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

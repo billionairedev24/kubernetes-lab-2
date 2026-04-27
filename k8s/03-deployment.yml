@@ -1,0 +1,206 @@
+# ════════════════════════════════════════════════════════════════════════
+# FILE: 03-deployment.yml
+# WHAT: Manages the lifecycle of our application pods
+#
+# WHY A DEPLOYMENT AND NOT A RAW POD?
+#
+#   A raw Pod is like hiring one freelancer directly. If they quit,
+#   the work stops — you have to find a new one manually.
+#
+#   A Deployment is like a staffing agency:
+#     ✅ Self-healing   — pod crashes → new one starts automatically
+#     ✅ Scaling        — kubectl scale --replicas=5 → 5 pods appear
+#     ✅ Rolling update — new image version with zero downtime
+#     ✅ Rollback       — kubectl rollout undo → back to last version
+#
+# OBJECT HIERARCHY:
+#   You create → Deployment
+#   Deployment creates → ReplicaSet  (tracks desired vs actual replicas)
+#   ReplicaSet creates → Pods        (the actual running containers)
+#
+# KEY CONCEPTS IN THIS FILE (explained inline below):
+#   - selector + matchLabels      — how Deployment finds its Pods
+#   - template                    — the Pod blueprint
+#   - envFrom (ConfigMap+Secret)  — inject all env vars at once
+#   - env (Downward API)          — inject pod metadata into the container
+#   - resources                   — CPU/memory limits (ALWAYS set these!)
+#   - livenessProbe               — is the app alive? restart if not
+#   - readinessProbe              — is the app ready for traffic?
+#   - volumeMounts + volumes      — mount a directory for H2 file storage
+#
+# APPLY:
+#   kubectl apply -f 03-deployment.yml
+#
+# VERIFY:
+#   kubectl get deployment -n student-portal
+#   kubectl get pods -n student-portal
+#   kubectl describe deployment student-portal-deployment -n student-portal
+# ════════════════════════════════════════════════════════════════════════
+
+apiVersion: apps/v1    # Deployments live in the apps/v1 API group (not v1)
+kind: Deployment
+
+metadata:
+  name: student-portal-deployment
+  namespace: student-portal
+  labels:
+    app: student-portal
+    version: "1.0.0"
+
+spec:
+
+  # ── How many identical Pods to keep running at all times ────────────
+  replicas: 2
+  # Try: kubectl scale deployment student-portal-deployment --replicas=4 -n student-portal
+  # Then refresh the app — watch the "pod:" name change in the banner!
+
+  # ── Selector ────────────────────────────────────────────────────────
+  # The Deployment uses this label to find and manage its Pods.
+  # MUST match template.metadata.labels below — Kubernetes rejects the
+  # file with an error if they don't match.
+  selector:
+    matchLabels:
+      app: student-portal    # "manage all pods with this label"
+
+  # ── Update Strategy ─────────────────────────────────────────────────
+  # RollingUpdate replaces pods one at a time — zero downtime.
+  # Without this, Kubernetes would delete ALL old pods then create new ones
+  # (= downtime). RollingUpdate ensures some pods always serve traffic.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # Allow 1 extra pod during update
+                         # (with replicas:2 we may briefly have 3 pods)
+      maxUnavailable: 0  # NEVER go below 2 pods during update
+                         # Users always have pods serving them
+
+  # ── Pod Template ────────────────────────────────────────────────────
+  # This is the BLUEPRINT for every Pod this Deployment creates.
+  # Everything under template.spec is identical to a raw Pod's spec.
+  template:
+    metadata:
+      labels:
+        app: student-portal    # ← Must match selector.matchLabels above!
+        version: "1.0.0"
+
+    spec:
+      containers:
+        - name: student-portal          # Container name (for logs, exec etc)
+          image: student-portal:1.0.0  # Image built into minikube's Docker
+
+          # imagePullPolicy: Never tells K8s to use the locally built image.
+          # Without this, K8s tries to pull from Docker Hub and fails
+          # because we haven't pushed there. This is MINIKUBE-SPECIFIC.
+          # In production you'd use a real registry and remove this line.
+          imagePullPolicy: Never
+
+          ports:
+            - containerPort: 8080    # Port our Spring Boot app listens on
+              name: http             # Named port (referenced by Service)
+
+          # ── Environment Variables: ConfigMap ───────────────────────
+          # envFrom: loads ALL keys from the ConfigMap as env vars at once.
+          # APP_NAME, APP_ENVIRONMENT, etc. all become env vars in the container.
+          # Spring Boot reads these and overrides application.properties values.
+          envFrom:
+            - configMapRef:
+                name: student-portal-config    # Reference the ConfigMap by name
+
+            - secretRef:
+                name: student-portal-secret    # Reference the Secret by name
+                                               # All 3 secret keys become env vars
+
+          # ── Environment Variables: Downward API ────────────────────
+          # The Downward API injects pod/node metadata into the container.
+          # This is how we show the pod name in the app's header banner!
+          # It proves which pod is serving the request → demonstrates LB.
+          env:
+            - name: POD_NAME           # Env var name inside the container
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name      # K8s injects this pod's own name
+
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName      # Which node this pod runs on
+
+          # ── Resource Limits ────────────────────────────────────────
+          # ALWAYS set resources. Without them:
+          #   - Scheduler can't make good placement decisions
+          #   - One buggy pod can consume all node resources (noisy neighbour)
+          #   - Your cluster behaves unpredictably under load
+          #
+          # requests = minimum guaranteed (Scheduler uses this to pick a Node)
+          # limits   = hard maximum (CPU: throttled. Memory: OOMKilled if exceeded)
+          #
+          # CPU is in millicores:  1000m = 1 full CPU core
+          # Memory is in Mi (MiB): 1024Mi = 1 GiB
+          resources:
+            requests:
+              memory: "256Mi"    # JVM needs at least 256 MiB
+              cpu: "250m"        # Reserve 0.25 of a CPU core for scheduling
+            limits:
+              memory: "512Mi"    # If JVM exceeds this → OOMKilled → pod restarts
+              cpu: "500m"        # If CPU exceeds this → throttled (not killed)
+
+          # ── Liveness Probe ─────────────────────────────────────────
+          # Question: "Is the container ALIVE?"
+          # K8s checks this endpoint every periodSeconds.
+          # If it fails failureThreshold times in a row → container RESTARTED.
+          #
+          # /actuator/health/liveness is provided by Spring Boot Actuator.
+          # It returns HTTP 200 when the app is healthy.
+          #
+          # Use liveness for: deadlocked threads, corrupt state, infinite loops.
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 45    # Wait 45s before first check
+                                       # Spring Boot + JVM startup takes time
+            periodSeconds: 15          # Check every 15 seconds
+            failureThreshold: 3        # Restart after 3 consecutive failures
+            timeoutSeconds: 5          # Wait up to 5s for a response
+
+          # ── Readiness Probe ────────────────────────────────────────
+          # Question: "Is the container READY to receive traffic?"
+          # If it fails → pod is REMOVED from the Service's load balancer.
+          # Pod is NOT restarted. Traffic stops going to it until it recovers.
+          #
+          # Use readiness for: DB connection not ready, cache warming up,
+          # external service not available yet.
+          #
+          # Key difference: Liveness failure = restart. Readiness failure = no traffic.
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+
+          # ── Volume Mount ───────────────────────────────────────────
+          # Mounts the "h2-storage" volume at /data inside the container.
+          # H2 stores its database file at /data/studentdb.mv.db
+          # This means data survives container restarts (but NOT pod deletions
+          # with this emptyDir approach — use PersistentVolume for real persistence)
+          volumeMounts:
+            - name: h2-storage
+              mountPath: /data
+
+      # ── Volumes ──────────────────────────────────────────────────────
+      # emptyDir: created fresh when pod starts, shared between containers in pod.
+      # Survives container restarts but lost when the pod is deleted.
+      #
+      # For real production persistence you'd use:
+      #   PersistentVolumeClaim → PersistentVolume → cloud disk (EBS, GCP PD)
+      volumes:
+        - name: h2-storage
+          emptyDir: {}    # {} means use default settings (disk-backed, no size limit)

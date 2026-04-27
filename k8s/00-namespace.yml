@@ -1,0 +1,36 @@
+# ════════════════════════════════════════════════════════════════════════
+# FILE: 00-namespace.yml
+# WHAT: Creates a dedicated Namespace for our application
+#
+# WHY DO WE NEED A NAMESPACE?
+#
+#   By default, everything goes into the "default" namespace.
+#   In real teams, namespaces are used to:
+#     - Isolate environments (dev / staging / production)
+#     - Separate teams (team-a / team-b)
+#     - Apply RBAC (who can do what in which namespace)
+#     - Set resource quotas per team
+#
+#   Think of a namespace as a "virtual folder" inside your cluster.
+#   Resources in different namespaces are isolated from each other.
+#
+# ANALOGY:
+#   A cluster is a building. Namespaces are floors of that building.
+#   People on Floor 3 (production) and Floor 2 (staging) can't
+#   accidentally interfere with each other's work.
+#
+# KUBECTL COMMAND (to apply this file):
+#   kubectl apply -f 00-namespace.yml
+#
+# VERIFY:
+#   kubectl get namespaces
+#   kubectl describe namespace student-portal
+# ════════════════════════════════════════════════════════════════════════
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: student-portal       # The name of our namespace
+  labels:
+    app: student-portal      # Labels are key:value tags — used for filtering/grouping
+    managed-by: k8s-demo     # Helps identify who created this namespace

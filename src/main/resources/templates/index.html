@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title th:text="${appName}">Student Portal</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --blue:    #2563EB; --blue-dark: #1D4ED8; --blue-light: #EFF6FF;
+      --green:   #16A34A; --green-light: #F0FDF4;
+      --red:     #DC2626; --red-light: #FEF2F2;
+      --amber:   #D97706; --amber-light: #FFFBEB;
+      --gray-50: #F9FAFB; --gray-100: #F3F4F6; --gray-200: #E5E7EB;
+      --gray-400: #9CA3AF; --gray-600: #4B5563; --gray-900: #111827;
+      --radius: 10px; --shadow: 0 1px 3px rgba(0,0,0,.1);
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+           background: var(--gray-50); color: var(--gray-900); min-height: 100vh; }
+
+    /* ── K8s Info Banner ──────────────────────────────────────────── */
+    .k8s-banner {
+      background: #0F172A; color: #94A3B8;
+      padding: 8px 24px; font-size: 12px; font-family: monospace;
+      display: flex; gap: 24px; flex-wrap: wrap;
+    }
+    .k8s-banner .item { display: flex; gap: 6px; }
+    .k8s-banner .label { color: #475569; }
+    .k8s-banner .val   { color: #38BDF8; }
+    .k8s-banner .env-badge {
+      margin-left: auto; padding: 2px 10px; border-radius: 20px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+    }
+    .env-local      { background: #374151; color: #9CA3AF; }
+    .env-staging    { background: #451A03; color: #FCD34D; }
+    .env-production { background: #0C4A6E; color: #38BDF8; }
+
+    /* ── Header ──────────────────────────────────────────────────── */
+    .header {
+      background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+      padding: 28px 32px; color: white;
+    }
+    .header h1 { font-size: 26px; font-weight: 700; margin-bottom: 4px; }
+    .header p  { font-size: 14px; opacity: 0.85; }
+
+    /* ── Layout ──────────────────────────────────────────────────── */
+    .main { max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+
+    /* ── Stats row ───────────────────────────────────────────────── */
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr);
+             gap: 12px; margin-bottom: 20px; }
+    .stat-card {
+      background: white; border: 1px solid var(--gray-200);
+      border-radius: var(--radius); padding: 16px;
+      text-align: center; box-shadow: var(--shadow);
+    }
+    .stat-num   { font-size: 28px; font-weight: 700; color: var(--blue); }
+    .stat-label { font-size: 12px; color: var(--gray-400); margin-top: 2px; }
+    .stat-sub   { font-size: 11px; color: var(--gray-600); margin-top: 4px;
+                  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ── Distribution panels ─────────────────────────────────────── */
+    .panel-row { display: grid; grid-template-columns: 1fr 1fr;
+                 gap: 12px; margin-bottom: 20px; }
+    .panel { background: white; border: 1px solid var(--gray-200);
+             border-radius: var(--radius); padding: 18px;
+             box-shadow: var(--shadow); }
+    .panel-head { display: flex; justify-content: space-between;
+                  align-items: center; margin-bottom: 14px; }
+    .panel-head h3 { font-size: 13px; font-weight: 600; color: var(--gray-600);
+                     text-transform: uppercase; letter-spacing: .5px; }
+    .panel-head .muted { font-size: 11px; color: var(--gray-400); }
+    .chart-wrap { position: relative; height: 240px; }
+
+    /* ── Edit modal dialog ───────────────────────────────────────── */
+    /*
+      Centering: position:fixed + inset:0 + margin:auto is the modern
+      bullet-proof way to center a native <dialog>. Sticking to opacity+scale
+      (no translate) so the centering math isn't fought by animation.
+    */
+    dialog#editDialog {
+      position: fixed; inset: 0; margin: auto;
+      border: none; padding: 0; border-radius: 14px;
+      max-width: 480px; width: calc(100vw - 40px);
+      max-height: calc(100vh - 40px);
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,.25);
+      animation: dialogIn .18s ease-out;
+      overflow: hidden;
+    }
+    dialog#editDialog::backdrop {
+      background: rgba(15, 23, 42, .55);
+      backdrop-filter: blur(4px);
+      animation: backdropIn .18s ease-out;
+    }
+    @keyframes dialogIn {
+      from { opacity: 0; transform: scale(.96); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .dialog-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 22px; border-bottom: 1px solid var(--gray-100);
+      background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+      color: white; border-radius: 14px 14px 0 0;
+    }
+    .dialog-header h2 { font-size: 16px; font-weight: 600; }
+    .dialog-header .sub { font-size: 12px; opacity: .85; margin-top: 2px; }
+    .dialog-close {
+      background: rgba(255,255,255,.15); border: none; color: white;
+      width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+      font-size: 18px; line-height: 1; display: flex;
+      align-items: center; justify-content: center; transition: background .15s;
+    }
+    .dialog-close:hover { background: rgba(255,255,255,.3); }
+    .dialog-body { padding: 22px; }
+    .dialog-footer {
+      display: flex; gap: 10px; justify-content: flex-end;
+      padding: 14px 22px; border-top: 1px solid var(--gray-100);
+      background: var(--gray-50); border-radius: 0 0 14px 14px;
+    }
+    .btn-ghost {
+      background: transparent; color: var(--gray-600);
+      border: 1px solid var(--gray-200);
+    }
+    .btn-ghost:hover { background: var(--gray-100); }
+    .btn-save { background: var(--blue); color: white; }
+    .btn-save:hover:not(:disabled) { background: var(--blue-dark); }
+    .btn-save:disabled { opacity: .6; cursor: not-allowed; }
+    .dialog-error-banner {
+      display: none; background: var(--red-light); color: var(--red);
+      border: 1px solid #FECACA; border-radius: 7px;
+      padding: 10px 12px; font-size: 13px; margin-bottom: 14px;
+    }
+
+    /* ── Sortable table headers ──────────────────────────────────── */
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: var(--blue); }
+    th.sortable::after { content: ' ⇅'; color: var(--gray-400); font-size: 10px; }
+    th.sort-asc::after  { content: ' ▲'; color: var(--blue); }
+    th.sort-desc::after { content: ' ▼'; color: var(--blue); }
+
+    /* ── Live indicator dot ──────────────────────────────────────── */
+    .live-dot { display: inline-block; width: 7px; height: 7px;
+                border-radius: 50%; background: #22C55E; margin-right: 4px;
+                box-shadow: 0 0 0 0 rgba(34,197,94,.6);
+                animation: pulse 1.6s infinite; }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(34,197,94,.6); }
+      70%  { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
+      100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+    }
+
+    @media (max-width: 768px) {
+      .panel-row { grid-template-columns: 1fr; }
+    }
+
+    /* ── Cards ───────────────────────────────────────────────────── */
+    .card {
+      background: white; border: 1px solid var(--gray-200);
+      border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow);
+    }
+    .card-title {
+      font-size: 15px; font-weight: 600; color: var(--gray-900);
+      margin-bottom: 16px; padding-bottom: 12px;
+      border-bottom: 1px solid var(--gray-200);
+    }
+
+    /* ── Form ────────────────────────────────────────────────────── */
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 12px; font-weight: 600;
+            color: var(--gray-600); margin-bottom: 4px; }
+    input[type=text], input[type=email], select {
+      width: 100%; padding: 9px 12px; border: 1.5px solid var(--gray-200);
+      border-radius: 7px; font-size: 14px; transition: border-color .15s;
+      outline: none; color: var(--gray-900);
+    }
+    input:focus, select:focus { border-color: var(--blue); }
+    .field-error { font-size: 11px; color: var(--red); margin-top: 3px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 18px; border-radius: 7px; border: none;
+      font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s;
+    }
+    .btn-primary { background: var(--blue); color: white; width: 100%; justify-content: center; }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-sm { padding: 5px 12px; font-size: 12px; }
+    .btn-edit { background: var(--amber-light); color: var(--amber); border: 1px solid #FDE68A; }
+    .btn-edit:hover { background: #FDE68A; }
+    .btn-del  { background: var(--red-light);   color: var(--red);   border: 1px solid #FECACA; }
+    .btn-del:hover { background: #FECACA; }
+    .btn-info { background: var(--blue-light);  color: var(--blue);  border: 1px solid #BFDBFE; }
+
+    /* ── Search bar ──────────────────────────────────────────────── */
+    .search-row { display: flex; gap: 8px; margin-bottom: 16px; }
+    .search-row input { flex: 1; }
+
+    /* ── Table ───────────────────────────────────────────────────── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { background: var(--gray-50); padding: 10px 14px; text-align: left;
+         font-size: 12px; font-weight: 600; color: var(--gray-600);
+         border-bottom: 1px solid var(--gray-200); }
+    td { padding: 12px 14px; border-bottom: 1px solid var(--gray-100); }
+    tr:hover td { background: var(--gray-50); }
+    tr:last-child td { border-bottom: none; }
+
+    /* ── Grade badges ────────────────────────────────────────────── */
+    .grade { display: inline-block; padding: 2px 10px; border-radius: 20px;
+             font-size: 12px; font-weight: 700; }
+    .g-A { background: #DCFCE7; color: #166534; }
+    .g-B { background: #DBEAFE; color: #1E40AF; }
+    .g-C { background: #FEF9C3; color: #713F12; }
+    .g-D { background: #FFEDD5; color: #9A3412; }
+    .g-F { background: #FEE2E2; color: #991B1B; }
+
+    /* ── Alerts ──────────────────────────────────────────────────── */
+    .alert {
+      padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px;
+      font-size: 14px; font-weight: 500;
+    }
+    .alert-success { background: var(--green-light); color: var(--green);
+                     border: 1px solid #BBF7D0; }
+
+    /* ── Nav link ────────────────────────────────────────────────── */
+    .nav-link { float: right; margin-top: -40px; }
+
+    /* ── Empty state ─────────────────────────────────────────────── */
+    .empty { text-align: center; padding: 40px; color: var(--gray-400); font-size: 14px; }
+
+    /* ── Row action buttons (Edit / Delete) ──────────────────────── */
+    .row-actions { display: inline-flex; gap: 6px; align-items: center; }
+    .row-actions form { margin: 0; padding: 0; display: inline-flex; }
+    .row-actions .btn { line-height: 1; }
+
+    @media (max-width: 768px) {
+      .grid { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!--
+    ╔══════════════════════════════════════════════════════════╗
+    ║  K8s BANNER — shows live config injected by Kubernetes   ║
+    ║  Pod name changes on each refresh when replicas > 1      ║
+    ║  Environment changes based on ConfigMap                   ║
+    ╚══════════════════════════════════════════════════════════╝
+  -->
+  <div class="k8s-banner">
+    <div class="item">
+      <span class="live-dot" title="auto-refreshing every 5s"></span>
+      <span class="label">pod:</span>
+      <span class="val" id="pod-name" th:text="${podName}">local-machine</span>
+    </div>
+    <div class="item">
+      <span class="label">namespace:</span>
+      <span class="val" id="pod-namespace" th:text="${podNamespace}">default</span>
+    </div>
+    <div class="item">
+      <span class="label">node:</span>
+      <span class="val" id="node-name" th:text="${nodeName}">local-node</span>
+    </div>
+    <div class="item">
+      <span class="label">admin:</span>
+      <span class="val" th:text="${adminUsername}">-</span>
+    </div>
+    <!--
+      th:classappend dynamically adds a CSS class based on the environment value.
+      This makes the badge colour change between local / staging / production.
+    -->
+    <span class="env-badge"
+          th:classappend="${'env-' + appEnvironment}"
+          th:text="${appEnvironment}">local</span>
+  </div>
+
+  <div class="header">
+    <h1 th:text="${appName + ' ☸'}">Student Portal ☸</h1>
+    <p th:text="${welcomeMessage}">Welcome!</p>
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+      <a th:href="@{/cheatsheet}"
+         style="display:inline-block;padding:8px 16px;border-radius:7px;font-size:13px;font-weight:600;background:#1a2340;color:#60a5fa;border:1px solid #243560;text-decoration:none;">
+        ☸ K8s Cheatsheet
+      </a>
+      <a th:href="@{/info}"
+         style="display:inline-block;padding:8px 16px;border-radius:7px;font-size:13px;font-weight:600;background:#1a2340;color:#93c5fd;border:1px solid #243560;text-decoration:none;">
+        View K8s Config Info →
+      </a>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- Flash message (shown after add/edit/delete) -->
+    <div class="alert alert-success"
+         th:if="${successMsg}"
+         th:text="${successMsg}">Success!</div>
+
+    <!--
+      Stats row — values precomputed in StudentService.statsFor(...)
+      because Thymeleaf/SpringEL has no Java-lambda syntax.
+    -->
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-num" th:text="${totalStudents}">0</div>
+        <div class="stat-label">Total Students</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" th:text="${stats != null ? stats.showing : 0}">0</div>
+        <div class="stat-label">Showing</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" th:text="${stats != null ? stats.gradeA : 0}">0</div>
+        <div class="stat-label">Grade A Students</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" th:text="${stats != null ? stats.courses : 0}">0</div>
+        <div class="stat-label">Courses</div>
+        <div class="stat-sub"
+             th:text="${'Top: ' + (stats != null ? stats.topCourse : '—')}">Top: —</div>
+      </div>
+    </div>
+
+    <!-- Distribution panels — Chart.js -->
+    <div class="panel-row" th:if="${stats != null and stats.showing > 0}">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Grade Distribution</h3>
+          <span class="muted">hover for counts</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="gradeChart"></canvas>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Course Breakdown</h3>
+          <span class="muted" th:text="${stats.courses + ' courses'}">0 courses</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="courseChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+
+      <!-- ── Left: Add Student form ── -->
+      <div>
+        <div class="card">
+          <div class="card-title">Enrol a New Student</div>
+
+          <!--
+            th:action builds the URL safely.
+            th:object binds the form to the newStudent model attribute.
+          -->
+          <form th:action="@{/students/add}" th:object="${newStudent}" method="post">
+
+            <div class="form-group">
+              <label>Full Name</label>
+              <!--
+                th:field="*{name}" binds this input to Student.name
+                It also generates id, name, and value attributes automatically.
+              -->
+              <input type="text" th:field="*{name}" placeholder="e.g. Jane Doe"/>
+              <div class="field-error" th:if="${#fields.hasErrors('name')}"
+                   th:errors="*{name}">Name error</div>
+            </div>
+
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" th:field="*{email}" placeholder="student@example.com"/>
+              <div class="field-error" th:if="${#fields.hasErrors('email')}"
+                   th:errors="*{email}">Email error</div>
+            </div>
+
+            <div class="form-group">
+              <label>Course</label>
+              <select th:field="*{course}">
+                <option value="">Select course...</option>
+                <option value="Kubernetes Fundamentals">Kubernetes Fundamentals</option>
+                <option value="Docker &amp; Containers">Docker &amp; Containers</option>
+                <option value="Cloud Architecture">Cloud Architecture</option>
+                <option value="DevOps Pipelines">DevOps Pipelines</option>
+              </select>
+              <div class="field-error" th:if="${#fields.hasErrors('course')}"
+                   th:errors="*{course}">Course error</div>
+            </div>
+
+            <div class="form-group">
+              <label>Grade</label>
+              <select th:field="*{grade}">
+                <option value="">Select grade...</option>
+                <option value="A">A — Excellent</option>
+                <option value="B">B — Good</option>
+                <option value="C">C — Satisfactory</option>
+                <option value="D">D — Needs Improvement</option>
+                <option value="F">F — Fail</option>
+              </select>
+              <div class="field-error" th:if="${#fields.hasErrors('grade')}"
+                   th:errors="*{grade}">Grade error</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">+ Enrol Student</button>
+          </form>
+        </div>
+
+        <!-- H2 Console link (dev tool) -->
+        <div style="margin-top:12px;">
+          <a href="/h2-console" target="_blank"
+             style="font-size:12px;color:#6B7280;text-decoration:none;">
+            🗄 Open H2 Database Console →
+          </a>
+        </div>
+      </div>
+
+      <!-- ── Right: Student table ── -->
+      <div>
+        <div class="card">
+          <div class="card-title">Enrolled Students</div>
+
+          <!-- Search form -->
+          <form th:action="@{/search}" method="get">
+            <div class="search-row">
+              <input type="text" name="name"
+                     th:value="${searchTerm}"
+                     placeholder="Search by name..."/>
+              <button type="submit" class="btn btn-primary" style="width:auto;">Search</button>
+              <a th:href="@{/}" class="btn btn-sm"
+                 style="background:var(--gray-100);color:var(--gray-600);border:1px solid var(--gray-200);">Clear</a>
+            </div>
+          </form>
+
+          <!-- Table -->
+          <div class="table-wrap">
+            <table id="students-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-col="0">Name</th>
+                  <th class="sortable" data-col="1">Course</th>
+                  <th class="sortable" data-col="2">Email</th>
+                  <th class="sortable" data-col="3">Grade</th>
+                  <th class="sortable" data-col="4">Enrolled</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!--
+                  th:each loops over the students list.
+                  th:text outputs text-escaped values (prevents XSS).
+                  th:classappend dynamically adds grade CSS class.
+                -->
+                <tr th:each="s : ${students}">
+                  <td th:text="${s.name}">Name</td>
+                  <td th:text="${s.course}">Course</td>
+                  <td style="font-size:13px;color:#6B7280;" th:text="${s.email}">email</td>
+                  <td>
+                    <span class="grade"
+                          th:classappend="${'g-' + s.grade}"
+                          th:text="${s.grade}">A</span>
+                  </td>
+                  <td style="font-size:12px;color:#9CA3AF;"
+                      th:text="${#temporals.format(s.enrolledAt, 'dd MMM yyyy')}">date</td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button"
+                              class="btn btn-sm btn-edit edit-trigger"
+                              th:data-id="${s.id}">Edit</button>
+                      <form th:action="@{/students/delete/{id}(id=${s.id})}"
+                            method="post">
+                        <button type="submit" class="btn btn-sm btn-del"
+                                onclick="return confirm('Delete this student?')">✕</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(students)}">
+                  <td colspan="6" class="empty">No students found.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div><!-- end grid -->
+
+  </div><!-- end main -->
+
+  <!-- ═══════════════════ Edit Student Modal ═══════════════════ -->
+  <dialog id="editDialog" aria-labelledby="editDialogTitle">
+    <div class="dialog-header">
+      <div>
+        <h2 id="editDialogTitle">Edit Student</h2>
+        <div class="sub" id="editDialogSub">Update student record</div>
+      </div>
+      <button type="button" class="dialog-close"
+              data-close-dialog aria-label="Close">×</button>
+    </div>
+
+    <form id="editForm" novalidate>
+      <div class="dialog-body">
+        <div class="dialog-error-banner" id="editErrorBanner"></div>
+
+        <input type="hidden" name="id"/>
+
+        <div class="form-group">
+          <label for="ed-name">Full Name</label>
+          <input type="text" id="ed-name" name="name" required/>
+          <div class="field-error" data-error-for="name"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="ed-email">Email</label>
+          <input type="email" id="ed-email" name="email" required/>
+          <div class="field-error" data-error-for="email"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="ed-course">Course</label>
+          <select id="ed-course" name="course">
+            <option value="Kubernetes Fundamentals">Kubernetes Fundamentals</option>
+            <option value="Docker &amp; Containers">Docker &amp; Containers</option>
+            <option value="Cloud Architecture">Cloud Architecture</option>
+            <option value="DevOps Pipelines">DevOps Pipelines</option>
+          </select>
+          <div class="field-error" data-error-for="course"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="ed-grade">Grade</label>
+          <select id="ed-grade" name="grade">
+            <option value="A">A — Excellent</option>
+            <option value="B">B — Good</option>
+            <option value="C">C — Satisfactory</option>
+            <option value="D">D — Needs Improvement</option>
+            <option value="F">F — Fail</option>
+          </select>
+          <div class="field-error" data-error-for="grade"></div>
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-save" id="editSaveBtn">Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Chart.js — interactive doughnut + bar charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!--
+    Inject server-computed distributions as JSON. Thymeleaf's javascript
+    inlining auto-escapes the values, so we get safe, valid JS literals.
+  -->
+  <script th:inline="javascript">
+    /*<![CDATA[*/
+    const GRADE_DIST  = /*[[${stats != null ? stats.gradeDistribution  : {}}]]*/ {};
+    const COURSE_DIST = /*[[${stats != null ? stats.courseDistribution : {}}]]*/ {};
+    /*]]>*/
+  </script>
+
+  <script>
+    // ════════════════════════════════════════════════════════════════
+    // Charts — Chart.js
+    // ════════════════════════════════════════════════════════════════
+    (function initCharts() {
+      if (typeof Chart === 'undefined') return;
+
+      Chart.defaults.font.family =
+        "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+      Chart.defaults.font.size = 12;
+      Chart.defaults.color = '#4B5563';
+
+      // ── Grade doughnut ────────────────────────────────────────────
+      const gradeCanvas = document.getElementById('gradeChart');
+      if (gradeCanvas && Object.keys(GRADE_DIST).length) {
+        const order = ['A', 'B', 'C', 'D', 'F'];
+        const palette = {
+          A: '#16A34A', B: '#2563EB', C: '#CA8A04',
+          D: '#EA580C', F: '#DC2626'
+        };
+        const labels = order.filter(g => GRADE_DIST[g]);
+        const data   = labels.map(g => GRADE_DIST[g]);
+        const colors = labels.map(g => palette[g]);
+        const total  = data.reduce((a, b) => a + b, 0);
+
+        new Chart(gradeCanvas, {
+          type: 'doughnut',
+          data: {
+            labels: labels.map(g => 'Grade ' + g),
+            datasets: [{
+              data,
+              backgroundColor: colors,
+              borderColor: '#fff',
+              borderWidth: 3,
+              hoverOffset: 12,
+              hoverBorderWidth: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            animation: { animateRotate: true, animateScale: true, duration: 700 },
+            plugins: {
+              legend: {
+                position: 'right',
+                labels: {
+                  boxWidth: 12, boxHeight: 12, padding: 12,
+                  usePointStyle: true, pointStyle: 'circle'
+                }
+              },
+              tooltip: {
+                backgroundColor: '#0F172A',
+                padding: 10, cornerRadius: 6, displayColors: true,
+                callbacks: {
+                  label: (ctx) => {
+                    const v = ctx.parsed;
+                    const pct = ((v / total) * 100).toFixed(1);
+                    return ` ${v} student${v === 1 ? '' : 's'}  ·  ${pct}%`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // ── Course horizontal bar ─────────────────────────────────────
+      const courseCanvas = document.getElementById('courseChart');
+      if (courseCanvas && Object.keys(COURSE_DIST).length) {
+        const entries = Object.entries(COURSE_DIST)
+          .sort((a, b) => b[1] - a[1]);
+        const labels = entries.map(e => e[0]);
+        const data   = entries.map(e => e[1]);
+
+        // Gradient fill
+        const ctx = courseCanvas.getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, courseCanvas.width || 400, 0);
+        gradient.addColorStop(0, '#3B82F6');
+        gradient.addColorStop(1, '#1D4ED8');
+
+        new Chart(courseCanvas, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Students',
+              data,
+              backgroundColor: gradient,
+              hoverBackgroundColor: '#1E40AF',
+              borderRadius: 6,
+              borderSkipped: false,
+              barThickness: 22
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 700, easing: 'easeOutQuart' },
+            scales: {
+              x: {
+                beginAtZero: true,
+                ticks: { precision: 0, color: '#9CA3AF' },
+                grid: { color: '#F3F4F6' }
+              },
+              y: {
+                ticks: { color: '#4B5563' },
+                grid: { display: false }
+              }
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0F172A',
+                padding: 10, cornerRadius: 6,
+                callbacks: {
+                  label: (ctx) =>
+                    ` ${ctx.parsed.x} student${ctx.parsed.x === 1 ? '' : 's'}`
+                }
+              }
+            }
+          }
+        });
+      }
+    })();
+
+    // ════════════════════════════════════════════════════════════════
+    // Edit modal — native <dialog>, fetch/PUT, inline validation
+    // ════════════════════════════════════════════════════════════════
+    (function initEditModal() {
+      const dialog       = document.getElementById('editDialog');
+      const form         = document.getElementById('editForm');
+      const errorBanner  = document.getElementById('editErrorBanner');
+      const subTitle     = document.getElementById('editDialogSub');
+      const saveBtn      = document.getElementById('editSaveBtn');
+      if (!dialog || !form) return;
+
+      const clearErrors = () => {
+        errorBanner.style.display = 'none';
+        errorBanner.textContent = '';
+        form.querySelectorAll('[data-error-for]').forEach(el => el.textContent = '');
+      };
+
+      const showFieldErrors = (errs) => {
+        for (const [field, msg] of Object.entries(errs || {})) {
+          const el = form.querySelector(`[data-error-for="${field}"]`);
+          if (el) el.textContent = msg;
+        }
+      };
+
+      const populate = (s) => {
+        form.elements['id'].value     = s.id;
+        form.elements['name'].value   = s.name   || '';
+        form.elements['email'].value  = s.email  || '';
+        form.elements['course'].value = s.course || '';
+        form.elements['grade'].value  = s.grade  || '';
+        subTitle.textContent = `${s.name} · ${s.course || 'No course'}`;
+      };
+
+      // Open modal when an Edit button is clicked
+      document.querySelectorAll('.edit-trigger').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          clearErrors();
+          const id = btn.dataset.id;
+          try {
+            const r = await fetch(`/api/students/${id}`, { cache: 'no-store' });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            populate(await r.json());
+            dialog.showModal();
+            requestAnimationFrame(() => form.elements['name'].focus());
+          } catch (e) {
+            alert('Could not load student: ' + e.message);
+          }
+        });
+      });
+
+      // Close handlers — buttons + click outside backdrop
+      dialog.querySelectorAll('[data-close-dialog]').forEach(b =>
+        b.addEventListener('click', () => dialog.close()));
+      dialog.addEventListener('click', (e) => {
+        const r = dialog.getBoundingClientRect();
+        const inside = e.clientX >= r.left && e.clientX <= r.right
+                    && e.clientY >= r.top  && e.clientY <= r.bottom;
+        if (!inside) dialog.close();
+      });
+
+      // Submit via fetch PUT
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearErrors();
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving…';
+
+        const id = form.elements['id'].value;
+        const payload = {
+          name:   form.elements['name'].value.trim(),
+          email:  form.elements['email'].value.trim(),
+          course: form.elements['course'].value,
+          grade:  form.elements['grade'].value
+        };
+
+        try {
+          const r = await fetch(`/api/students/${id}`, {
+            method:  'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify(payload)
+          });
+          if (r.status === 400) {
+            const j = await r.json().catch(() => ({}));
+            if (j.errors) {
+              showFieldErrors(j.errors);
+            } else {
+              errorBanner.textContent = 'Please fix the highlighted fields.';
+              errorBanner.style.display = 'block';
+            }
+            return;
+          }
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          dialog.close();
+          window.location.reload();   // refresh table + charts + stats
+        } catch (e) {
+          errorBanner.textContent = 'Save failed: ' + e.message;
+          errorBanner.style.display = 'block';
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save Changes';
+        }
+      });
+    })();
+
+    // ════════════════════════════════════════════════════════════════
+    // Client-side table sort
+    // ════════════════════════════════════════════════════════════════
+    (function initSort() {
+      const table = document.getElementById('students-table');
+      if (!table) return;
+      const tbody = table.tBodies[0];
+      table.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = +th.dataset.col;
+          const asc = !th.classList.contains('sort-asc');
+          table.querySelectorAll('th').forEach(h =>
+            h.classList.remove('sort-asc', 'sort-desc'));
+          th.classList.add(asc ? 'sort-asc' : 'sort-desc');
+          const rows = [...tbody.querySelectorAll('tr')]
+            .filter(r => r.cells.length > 1);
+          rows.sort((a, b) => {
+            const x = a.cells[col].innerText.trim().toLowerCase();
+            const y = b.cells[col].innerText.trim().toLowerCase();
+            return asc ? x.localeCompare(y, undefined, { numeric: true })
+                       : y.localeCompare(x, undefined, { numeric: true });
+          });
+          rows.forEach(r => tbody.appendChild(r));
+        });
+      });
+    })();
+
+    // ════════════════════════════════════════════════════════════════
+    // Live K8s pod-info polling — banner updates on pod rotation
+    // ════════════════════════════════════════════════════════════════
+    (function initPodPoll() {
+      const ids  = ['pod-name', 'pod-namespace', 'node-name'];
+      const keys = ['podName',  'podNamespace',  'nodeName'];
+      async function tick() {
+        try {
+          const r = await fetch('/api/pod-info', { cache: 'no-store' });
+          if (!r.ok) return;
+          const j = await r.json();
+          ids.forEach((id, i) => {
+            const el = document.getElementById(id);
+            if (el && j[keys[i]] && el.textContent !== j[keys[i]]) {
+              el.textContent = j[keys[i]];
+              el.style.transition = 'background .4s';
+              el.style.background = 'rgba(56,189,248,.25)';
+              setTimeout(() => (el.style.background = 'transparent'), 600);
+            }
+          });
+        } catch (_) { /* network blip — retry next tick */ }
+      }
+      setInterval(tick, 5000);
+    })();
+  </script>
+</body>
+</html>

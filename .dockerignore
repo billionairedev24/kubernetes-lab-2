@@ -1,0 +1,10 @@
+target/
+*.class
+*.jar
+.git
+.gitignore
+*.md
+*.sh
+.idea/
+*.iml
+.vscode/

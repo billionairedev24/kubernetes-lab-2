@@ -1,0 +1,83 @@
+# ════════════════════════════════════════════════════════════════════════
+# FILE: 04-service.yml
+# WHAT: Gives our pods a stable network address and load balances traffic
+#
+# THE PROBLEM A SERVICE SOLVES:
+#
+#   Pods are ephemeral. Every time a pod restarts (which happens often!),
+#   it gets a brand new IP address. If another pod or a user is connecting
+#   to a hardcoded pod IP, that connection breaks on every restart.
+#
+#   A Service solves this with a STABLE virtual IP (ClusterIP) and DNS name
+#   that NEVER changes — even as pods come and go underneath it.
+#
+# HOW IT FINDS PODS (the selector):
+#   The Service uses the selector to find pods with matching labels.
+#   kube-proxy maintains a constantly-updated list of pod IPs behind this Service.
+#   It load-balances incoming requests across all healthy, ready pods.
+#
+# ANALOGY:
+#   A Service is like a Post Office Box.
+#   Your house (pod) might move to a new address (new IP on restart),
+#   but your PO Box number (Service ClusterIP) never changes.
+#   People always write to the PO Box — they don't track your actual address.
+#
+# SERVICE TYPES (choosing the right one):
+#   ClusterIP     → Internal only. Pods inside the cluster can reach it.
+#                   Good for microservice-to-microservice communication.
+#
+#   NodePort      → Exposes a port on EVERY node in the cluster.
+#                   External traffic → NodeIP:NodePort → pod.
+#                   Port range: 30000–32767.
+#                   Good for: minikube demos, development testing.
+#
+#   LoadBalancer  → Requests a cloud Load Balancer (AWS ELB, GCP LB).
+#                   External traffic → Cloud LB → node → pod.
+#                   Good for: production internet-facing services.
+#                   Note: minikube doesn't provision real cloud LBs,
+#                   use `minikube tunnel` or NodePort instead.
+#
+# WE USE NodePort HERE because:
+#   minikube runs as a single node. NodePort lets us access the app
+#   via `minikube service student-portal-service --url` or port-forward.
+#
+# APPLY:
+#   kubectl apply -f 04-service.yml
+#
+# VERIFY:
+#   kubectl get service -n student-portal
+#   kubectl describe service student-portal-service -n student-portal
+#
+# ACCESS IN MINIKUBE:
+#   minikube service student-portal-service -n student-portal --url
+# ════════════════════════════════════════════════════════════════════════
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: student-portal-service
+  namespace: student-portal
+  labels:
+    app: student-portal
+
+spec:
+  # ── Selector ────────────────────────────────────────────────────────
+  # Route traffic to all pods with this label.
+  # Must match the labels on pods created by the Deployment.
+  selector:
+    app: student-portal    # "send traffic to all pods with app=student-portal"
+
+  # ── Type ────────────────────────────────────────────────────────────
+  type: NodePort           # Accessible from outside via <node-ip>:<node-port>
+
+  ports:
+    - name: http
+      port: 80             # Port the Service listens on (inside cluster)
+                           # Other pods connect to student-portal-service:80
+      targetPort: 8080     # Port the container actually listens on (Spring Boot)
+                           # Traffic is translated: :80 → :8080
+      nodePort: 30080      # Port exposed on every node (30000-32767)
+                           # Access: http://<minikube-ip>:30080
+                           # Or: minikube service student-portal-service -n student-portal
+      protocol: TCP

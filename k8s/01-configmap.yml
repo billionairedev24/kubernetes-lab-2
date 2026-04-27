@@ -1,0 +1,70 @@
+# ════════════════════════════════════════════════════════════════════════
+# FILE: 01-configmap.yml
+# WHAT: Stores non-sensitive configuration as key-value pairs
+#
+# WHY DO WE USE A CONFIGMAP?
+#
+#   Rule #1 of containerised apps: NEVER hardcode configuration in your
+#   Docker image. The same image should run in dev, staging, AND production
+#   with different config injected at runtime.
+#
+#   ConfigMap solves this:
+#     - App behaviour changes per environment without rebuilding images
+#     - Config is version-controlled in your Git repo (alongside manifests)
+#     - Easy to update: kubectl apply -f 01-configmap.yml → pods pick it up
+#
+# HOW IT WORKS:
+#   Each key in data: becomes an ENVIRONMENT VARIABLE inside the container.
+#   Spring Boot reads environment variables automatically and uses them
+#   to OVERRIDE values in application.properties.
+#
+#   Priority chain (highest wins):
+#     Secret env var > ConfigMap env var > application.properties > defaults
+#
+# WHAT GOES IN ConfigMap vs Secret?
+#   ConfigMap  → non-sensitive: URLs, feature flags, display text, log levels
+#   Secret     → sensitive: passwords, API keys, tokens, certificates
+#
+# ANALOGY:
+#   ConfigMap is a public whiteboard in the office — anyone with cluster
+#   access can read it. Write app settings here, NOT passwords.
+#
+# APPLY:
+#   kubectl apply -f 01-configmap.yml
+#
+# VERIFY:
+#   kubectl get configmap -n student-portal
+#   kubectl describe configmap student-portal-config -n student-portal
+# ════════════════════════════════════════════════════════════════════════
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: student-portal-config     # Name used to reference this ConfigMap
+  namespace: student-portal       # Must match the namespace in 00-namespace.yml
+  labels:
+    app: student-portal
+
+data:
+  # ── Application display settings ──────────────────────────────────
+  # These map to @Value("${app.name}") in StudentController.java
+  # Spring Boot converts env var APP_NAME → app.name automatically
+  APP_NAME: "Student Portal — K8s Demo"
+  APP_ENVIRONMENT: "minikube"
+  APP_WELCOME_MESSAGE: "Running on Kubernetes! ConfigMap injection is working ✓"
+
+  # ── Logging level ──────────────────────────────────────────────────
+  # Change to DEBUG to see verbose Spring Boot logs in kubectl logs
+  LOG_LEVEL: "INFO"
+
+  # ── JVM settings ──────────────────────────────────────────────────
+  # -XX:MaxRAMPercentage=75 = JVM uses max 75% of container's memory limit
+  # -XX:+UseContainerSupport = JVM respects container memory limits (not host RAM)
+  # Without UseContainerSupport, JVM sees host RAM and OOMKilled itself
+  JAVA_OPTS: "-XX:MaxRAMPercentage=75.0 -XX:+UseContainerSupport"
+
+  # ── H2 Database settings ───────────────────────────────────────────
+  # SPRING_DATASOURCE_URL overrides spring.datasource.url in application.properties
+  # The _ in env var names maps to . in properties (Spring converts them)
+  SPRING_DATASOURCE_URL: "jdbc:h2:file:/data/studentdb;DB_CLOSE_ON_EXIT=FALSE"
